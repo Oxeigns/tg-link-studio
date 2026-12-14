@@ -1,0 +1,22 @@
+services:
+  - type: web
+    name: tg-link-studio-web
+    runtime: python
+    buildCommand: pip install -r requirements.txt
+    startCommand: gunicorn --workers 1 --timeout 300 --bind 0.0.0.0:$PORT web:app
+    healthCheckPath: /health
+    envVars:
+      - key: WEB_PASSWORD
+        sync: false
+      - key: BOT_TOKEN
+        sync: false
+  - type: worker
+    name: tg-link-studio-bot
+    runtime: python
+    buildCommand: pip install -r requirements.txt
+    startCommand: python bot.py
+    envVars:
+      - key: BOT_TOKEN
+        sync: false
+      - key: ALLOWED_USER_IDS
+        sync: false

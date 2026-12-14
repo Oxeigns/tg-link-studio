@@ -1,0 +1,30 @@
+{
+  "name": "TG Link Studio",
+  "description": "Telegram link organizer and file exports",
+  "repository": "https://github.com/Oxeigns/tg-link-studio",
+  "stack": "heroku-24",
+  "buildpacks": [
+    {
+      "url": "heroku/python"
+    }
+  ],
+  "env": {
+    "BOT_TOKEN": {
+      "required": true
+    },
+    "ALLOWED_USER_IDS": {
+      "required": true
+    },
+    "WEB_PASSWORD": {
+      "required": true
+    }
+  },
+  "formation": {
+    "web": {
+      "quantity": 1
+    },
+    "worker": {
+      "quantity": 1
+    }
+  }
+}
