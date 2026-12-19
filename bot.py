@@ -216,7 +216,7 @@ def handle(u):
     cid=chat['id']; text=m.get('text','')
     command=text.split()[0].split('@')[0].lower() if text.strip() else ''
     if command=='/ping':
-        send(cid,'🟢 TG Link Studio is online and receiving messages. Use /start to open the bot.')
+        send(cid,'🟢 SaveKit is online and receiving messages. Use /start to open the bot.')
         return
     if not access(uid):
         if command in ('/start','/panel','/help','/id'):
@@ -318,7 +318,7 @@ def notify_startup(me):
         return
     username=me.get('username','unknown')
     stamp=datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M UTC')
-    message=(f'🚀 TG LINK STUDIO IS ONLINE\n\n'
+    message=(f'🚀 SAVEKIT IS ONLINE\n\n'
              f'🟢 Status: Polling connected\n🤖 Bot: @{username}\n'
              f'🕒 Started: {stamp}\n\n'
              '✅ Deployment ready. Send /start or tap Open control panel.')
@@ -342,7 +342,7 @@ def startup():
         else:
             raise RuntimeError('Webhook is active. Stop old deployment and set CLEAR_WEBHOOK=1 for this polling bot.')
     commands=[('start','Start a new session'),('panel','Open control panel'),('ping','Check bot connection'),
-              ('studio','Visual tool menu'),('tools','Compress or convert files'),('help','Usage guide'),('emojiid','Find custom emoji IDs'),('id','Show my user ID'),
+              ('save','Forward a shareable public post'),('studio','Visual tool menu'),('tools','Compress or convert files'),('help','Usage guide'),('emojiid','Find custom emoji IDs'),('id','Show my user ID'),
               ('export','Choose file format'),('cancel','Clear recent job')]
     try:
         api('setMyCommands',{'commands':json.dumps([{'command':c,'description':d} for c,d in commands])})

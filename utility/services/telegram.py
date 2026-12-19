@@ -25,7 +25,7 @@ class Telegram:
             for k,v in data.items():
                 form.add_field(k,json.dumps(v) if isinstance(v,(list,dict,bool)) else str(v))
             for k,(name,raw) in (files or {}).items():
-                form.add_field(k,raw,filename=name,content_type='image/jpeg' if k=='thumbnail' else 'application/octet-stream')
+                form.add_field(k,raw,filename=name,content_type='image/jpeg' if k in ('thumbnail','avatar') else 'application/octet-stream')
             async with self.http.post(f'https://api.telegram.org/bot{self.token}/{method}',data=form) as r:
                 obj=await r.json(content_type=None)
             if obj.get('ok'): return obj['result']

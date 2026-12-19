@@ -6,12 +6,12 @@ from PIL import Image, ImageDraw, ImageFont
 from utility.handlers.menu import b,SECTIONS,LABELS
 
 GUIDES={
-'Home':('TG Link Studio','#87e8cd','Choose a section','Select your tool','Send a file or link'),
+'Home':('SaveKit','#87e8cd','Choose a section','Select your tool','Send a file or link'),
 'Images':('Image studio','#afbdff','Choose quality or format','Send the original image','Download your image'),
 'PDF':('PDF studio','#ffa995','Select a PDF tool','Send pages in order','Tap Done for a batch'),
 'Documents':('Documents','#9bd2ff','Choose the output','Upload a text document','Check the converted text'),
 'Files':('File tools','#f3cb83','Choose ZIP or Rename','Upload as a file','Follow the chat prompts'),
-'Chats':('Chat archive','#98ebba','Choose a source','Forward text or send JSON','Receive a TXT file'),
+'Chats':('Message saver','#98ebba','Choose Save by link','Paste a public post link','Receive the shared post'),
 'Links':('Link studio','#bda7fa','Paste Telegram links','Pick columns and format','Download the list'),
 'Help':('User manual','#8bdef4','Choose a topic below','Read the file requirements','Open the tool directly'),
 'Profile':('My account','#ffd18d','Check your plan','Review your daily usage','See the upload limit'),
@@ -22,7 +22,7 @@ INFO={
 'PDF':'Merge 2–10 PDFs or combine 1–10 images. Send in order, then tap Done. Split returns a ZIP. Use unsigned, unlocked PDFs up to 100 pages.',
 'Documents':'Convert text between PDF, Word and UTF-8 TXT. Original layouts and pictures are omitted. Scanned pages need OCR first.',
 'Files':'ZIP accepts one document. For Rename, send the file, type the new name, then send a thumbnail or skip it.',
-'Chats':'For one message, choose Forward → TXT and forward shareable text. For a conversation, export one chat as JSON from Telegram Desktop and upload result.json. No phone login required.',
+'Chats':'Save by link forwards one public post, including shareable photos, videos, text or files. Private and protected posts are unavailable. For a TXT file, forward text or upload your own Telegram Desktop JSON export.',
 'Links':'Paste one or more links. Select Name + Message URL or Only URLs. Numeric links need both IDs. Private posts still require access.',
 }
 @lru_cache(maxsize=12)

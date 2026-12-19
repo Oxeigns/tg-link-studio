@@ -12,6 +12,8 @@ from utility.handlers.admin import Admin
 from utility.handlers.cards import INFO,group_for,guide,nav
 from utility.handlers.menu import grid
 from utility.services.jobs import process
+from utility.services.public_posts import parse_post,forward_public
+from utility.services.brand import apply_brand
 from utility.utils.files import safe_name
 
 MULTI={'merge','imagespdf','rename'}
@@ -73,7 +75,9 @@ class App(Admin):
             ok=False
             try:
                 if not self.cfg[state['mode']] or not await self.allowed(await self.db.profile(uid)): raise PermissionError()
-                if state['mode']=='links':
+                if state['mode']=='publicpost':
+                    await forward_public(self.tg,uid,state['post'])
+                elif state['mode']=='links':
                     async with self.legacy:
                         outcome=await asyncio.to_thread(bot.handle,state['update'])
                         if outcome is not True: raise ValueError('Link processing incomplete')
@@ -82,7 +86,8 @@ class App(Admin):
                 await self.tg.edit(uid,mid,'✓ Finished')
             except Exception as e:
                 self.error(e,'worker')
-                await self.tg.edit(uid,mid,'Could not finish. Check format, size and permissions. Quota refunded.')
+                reason='Telegram could not forward this post. It may be protected, deleted or inaccessible.' if state['mode']=='publicpost' else 'Could not finish. Check format, size and permissions.'
+                await self.tg.edit(uid,mid,reason+' Quota refunded.')
             finally:
                 await self.db.finish(jid,ok)
                 self.queue.task_done()
@@ -120,7 +125,8 @@ class App(Admin):
             if action not in {'mode:'+k for k in LABELS}|{'guide:'+k for k in SECTIONS}|{'profile','help','home'}:
                 return await send('Unknown option. Open /studio again.')
             key=action
-        if key=='tool:chat': key='mode:chat'
+        if key=='tool:chat': key='section:Chats'
+        if cmd=='/save': key='mode:publicpost'
         if key in ('visual','ui:tools') or cmd=='/studio':
             self.sessions.pop(uid,None)
             url=os.getenv('STUDIO_URL','https://tg-link-studio.onrender.com/studio')
@@ -173,6 +179,7 @@ class App(Admin):
             hint={'merge':'Send 2–10 PDFs in order, then tap Done.','imagespdf':'Send 1–10 images in order, then tap Done.','rename':'Send the original file, then type the new name.','save':'Forward a permitted text message.','chat':'Send your Telegram Desktop single-chat result.json.','txt':'Send a text PDF or DOCX.','docx':'Send TXT or a text PDF.','docpdf':'Send TXT or DOCX.'}
             group=group_for(mode)
             tip=hint.get(mode,'Upload one file.')
+            if mode=='publicpost': tip='Paste one public post URL like <code>https://t.me/channelname/123</code>. Telegram must allow forwarding. No invite links or private chats.'
             if mode=='chat': tip='Upload <code>result.json</code> from your own Telegram Desktop single-chat export. For a single message choose Forward → TXT instead.'
             return await card(group,f'<b>{LABELS[mode]}</b>\n{tip}\n\n<i>10 minutes · /cancel to exit</i>',[[b('Forward → TXT','mode:save','success')],nav(group)] if mode=='chat' else [nav(group)])
         if m.get('has_protected_content') and not q: return await send('Protected content is unavailable.')
@@ -191,6 +198,9 @@ class App(Admin):
             if m.get('document',{}).get('file_size',0)>min(user['mb'],self.cfg['MB'])*1048576: return await send('File too large.')
             u['_utility']=True
             return await self.enqueue(u['update_id'],uid,user,{'mode':'links','update':u})
+        elif mode=='publicpost':
+            state['post']=parse_post(body)
+            if not state['post']: return await send('Send a public post link like https://t.me/channelname/123. Private links are unsupported.',[BACK])
         elif mode=='save':
             if not m.get('forward_origin') or not body: return await send('Forward a shareable text message.')
             state['body']=body
@@ -216,6 +226,8 @@ class App(Admin):
     async def run(self):
         for row in await self.db.all('SELECT * FROM settings'): self.cfg[row['key']]=row['value']
         self.me=await asyncio.to_thread(bot.startup)
+        try: await asyncio.wait_for(apply_brand(self.tg,self.me),25)
+        except Exception as e: self.error(e,'brand')
         try: await self.tg.connect()
         except Exception as e: self.error(e,'optional_transport')
         workers=[asyncio.create_task(self.worker()) for _ in range(max(1,min(4,int(os.getenv('WORKERS','2')))))]

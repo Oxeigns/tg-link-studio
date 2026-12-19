@@ -30,3 +30,6 @@ utility/services/jobs.py streams each job into a temporary directory, launches a
 
 ## Visual studio
 /start sends illustrated quick guides with native inline controls. /help opens topic cards. /studio opens the Telegram keyboard Mini App with custom rounded tiles, and returns a selected tool to the bot. Use the Docker-hosted web dashboard or set STUDIO_URL to the deployed HTTPS /studio route. The public guide page receives no private files. Only allowlisted actions are accepted and access is checked on the Telegram sender ID. My account's optional contact check compares the attached Telegram user ID to the sender ID. It never authenticates a separate account or stores a phone number in SQLite. No credentials or codes are required.
+
+## SaveKit public post saver
+Use /save or Chats → Save by link, then send one public post URL. The bot checks the public username and protection flag before requesting Telegram forwardMessage. It cannot join groups, read private history, or obtain protected content. One post at a time. The original attribution is retained. Numeric /c/ URLs remain supported by the separate link organizer for ID extraction only.

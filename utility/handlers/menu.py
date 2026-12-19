@@ -3,7 +3,7 @@ SECTIONS={
 'PDF':{'pdfsmall':'Compress PDF','merge':'Merge PDFs','split':'Split pages','imagespdf':'Images → PDF'},
 'Documents':{'docpdf':'TXT / Word → PDF','docx':'TXT / PDF → Word','txt':'Word / PDF → TXT'},
 'Files':{'zip':'ZIP file','rename':'Rename + thumbnail'},
-'Chats':{'save':'Forward → TXT','chat':'JSON → TXT'},
+'Chats':{'publicpost':'Save by link','save':'Forward → TXT','chat':'JSON → TXT'},
 'Links':{'links':'Open link studio'}}
 LABELS={k:v for modes in SECTIONS.values() for k,v in modes.items()}
 ICONS=['🖼 Images','📕 PDF','📝 Documents','📦 Files','💬 Chats','🔗 Links']
