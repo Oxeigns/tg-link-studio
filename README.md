@@ -42,3 +42,7 @@ The bot now sends one automatic **TG LINK STUDIO IS ONLINE** message to every au
 - The existing web dashboard process (`web:app`) alone does not run the Telegram bot. Do not run the worker and bot-only web service using the same token concurrently.
 - Read startup logs: successful token validation and polling are logged separately, then notification delivery. 401 means the token is invalid/revoked; 409 means another polling worker or webhook is active. Stop duplicate workers. If intentionally switching from an old webhook, set CLEAR_WEBHOOK=1 and redeploy.
 - If you have never started the bot, tap Start first and redeploy for the next startup ping.
+
+### Docker deployments (including existing Render Docker Web Service)
+
+The Dockerfile now runs `docker_service.py` by default, which launches both the authenticated web dashboard and one Telegram polling process when BOT_TOKEN is configured. It binds the dashboard to the hosting PORT and forwards shutdown signals. Keep the Docker Command override empty to use the image default. Do not run a separate Telegram worker with the same token simultaneously. On Render Free, the service can still sleep after inactivity; for uninterrupted polling use an always-on plan.

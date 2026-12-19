@@ -6,4 +6,4 @@ COPY . .
 RUN useradd -m appuser
 USER appuser
 EXPOSE 8000
-CMD ["gunicorn","--workers","1","--timeout","300","--bind","0.0.0.0:8000","web:app"]
+CMD ["python","-u","docker_service.py"]
