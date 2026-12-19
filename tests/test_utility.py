@@ -64,8 +64,8 @@ class Checks(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(seen[0].parent.exists())
     async def test_home(self):
         await self.app.dispatch({'message':{'chat':{'id':7,'type':'private'},'from':{'id':7},'text':'/start'}})
-        self.assertIn('Images',str(self.tg.send.call_args))
-        self.assertNotIn('Admin',str(self.tg.send.call_args))
+        self.assertIn('Images',str(self.tg.card.call_args))
+        self.assertNotIn('Admin',str(self.tg.card.call_args))
     async def test_broadcast_confirmation(self):
         await self.app.admin(42,'admin:preview',{'message_id':8})
         self.assertEqual(self.tg.call.call_count,1)
@@ -93,3 +93,26 @@ class Checks(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.tg.deliver.call_count,1)
         self.assertFalse(self.tg.deliver.call_args.args[1].exists())
         self.assertEqual((await self.db.profile(19))['used'],1)
+    async def test_visual_menu_and_old_chat_buttons(self):
+        for key in ('home','section:Chats','guide:Chats','tool:chat','mode:save'):
+            await self.app.dispatch({'callback_query':{'from':{'id':7},'message':{'chat':{'type':'private','id':7},'photo':[{}],'message_id':11},'data':key,'id':'c'}})
+            self.assertEqual(self.tg.card.call_args.args[-1],11)
+        self.assertEqual(self.app.sessions[7]['mode'],'save')
+    async def test_visual_payload(self):
+        for data in ('admin:set:Public:0','mode:zip'):
+            await self.app.dispatch({'message':{'chat':{'type':'private','id':7},'from':{'id':7},'web_app_data':{'data':data}}})
+        self.assertTrue(self.app.cfg['Public'])
+        self.assertEqual(self.app.sessions[7]['mode'],'zip')
+    async def test_contact_check(self):
+        await self.app.dispatch({'message':{'chat':{'type':'private','id':7},'from':{'id':7},'contact':{'user_id':8,'phone_number':'dummy'}}})
+        self.assertIn('does not match',self.tg.call.call_args.kwargs['text'])
+        self.assertNotIn('dummy',str(dict(await self.db.profile(7))))
+    async def test_card_transport(self):
+        from utility.services.telegram import Telegram
+        tg=Telegram('mock',None)
+        tg.call=AsyncMock(return_value={'photo':[{'file_id':'cached'}]})
+        await tg.card(7,'Chats','Chat',[])
+        self.assertEqual(tg.call.call_args.args[0],'sendPhoto')
+        await tg.card(7,'Chats','New',[],5)
+        self.assertEqual(tg.call.call_args.args[0],'editMessageMedia')
+        self.assertEqual(tg.call.call_args.kwargs['media']['media'],'cached')

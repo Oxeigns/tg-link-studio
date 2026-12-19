@@ -25,3 +25,15 @@ def index():
         except (ValueError, OSError): error='Input could not be processed. Check file format, size, and link count.'
         except Exception: error='Processing failed. Try a supported file or paste plain text.'
     return render_template('index.html',rows=rows,fields=FIELDS,selected=fields,links=text,error=error)
+
+@app.get('/studio')
+def visual_studio():
+    from utility.handlers.menu import SECTIONS
+    from utility.handlers.cards import INFO,GUIDES
+    return render_template('studio.html',sections=SECTIONS,info=INFO,guides=GUIDES)
+
+@app.get('/studio/art/<group>.jpg')
+def studio_art(group):
+    from utility.handlers.cards import art,GUIDES
+    if group not in GUIDES: return Response(status=404)
+    return Response(art(group),mimetype='image/jpeg',headers={'Cache-Control':'public, max-age=86400'})

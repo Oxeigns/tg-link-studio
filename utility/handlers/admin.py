@@ -42,7 +42,7 @@ class Admin:
             return b(('🟢 ' if self.cfg[k] else '⚪ ')+LABELS.get(k,k),f'admin:set:{k}:{1-self.cfg[k]}')
         if key=='admin':
             self.sessions.pop(uid,None)
-            return await self.tg.send(uid,'🛡 Administration\nChoose a section.',admin_menu())
+            return await self.tg.card(uid,'Admin','<b>Administration</b>\nManage users, plans and features.',admin_menu())
         parts=key.split(':')
         action=parts[1]
         text=msg.get('text','').strip()

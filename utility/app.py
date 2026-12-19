@@ -9,6 +9,8 @@ from utility.database.store import Store
 from utility.services.telegram import Telegram, APIError
 from utility.handlers.menu import b,home,section,LABELS,SECTIONS,BACK
 from utility.handlers.admin import Admin
+from utility.handlers.cards import INFO,group_for,guide,nav
+from utility.handlers.menu import grid
 from utility.services.jobs import process
 from utility.utils.files import safe_name
 
@@ -110,6 +112,27 @@ class App(Admin):
         key=q.get('data','') if q else ''
         if cmd=='/id': return await send(str(uid))
         if not await self.allowed(user): return
+        mid=m.get('message_id') if q and m.get('photo') else None
+        async def card(group,caption,keys):
+            return await self.tg.card(uid,group,caption,keys,mid)
+        if m.get('web_app_data'):
+            action=m['web_app_data'].get('data','')
+            if action not in {'mode:'+k for k in LABELS}|{'guide:'+k for k in SECTIONS}|{'profile','help','home'}:
+                return await send('Unknown option. Open /studio again.')
+            key=action
+        if key=='tool:chat': key='mode:chat'
+        if key in ('visual','ui:tools') or cmd=='/studio':
+            self.sessions.pop(uid,None)
+            url=os.getenv('STUDIO_URL','https://tg-link-studio.onrender.com/studio')
+            return await self.tg.call('sendMessage',chat_id=uid,text='Tap Open studio on the keyboard below. Select a tool to continue here.',
+                reply_markup={'keyboard':[[{'text':'✨ Open studio','web_app':{'url':url}}]],'resize_keyboard':True,'one_time_keyboard':True})
+        if key=='verify':
+            self.sessions.pop(uid,None)
+            return await self.tg.call('sendMessage',chat_id=uid,text='Optional contact check. Telegram will send your phone number in this chat. We match your Telegram ID and do not store the number in the database. Never send an OTP. Use /cancel to skip.',
+                reply_markup={'keyboard':[[{'text':'Share my own contact','request_contact':True}],['/cancel']],'resize_keyboard':True,'one_time_keyboard':True})
+        if m.get('contact'):
+            own=m['contact'].get('user_id')==uid
+            return await self.tg.call('sendMessage',chat_id=uid,text=('Your contact matches your Telegram account. Open /start.' if own else 'Contact does not match your account. Open /start.'),reply_markup={'remove_keyboard':True})
         if cmd=='/ping': return await send('🟢 Online')
         now=time.monotonic()
         state=self.sessions.get(uid,{})
@@ -118,31 +141,40 @@ class App(Admin):
         if cmd in ('/start','/panel','/tools','/cancel') or key in ('home','ui:home'):
             self.sessions.pop(uid,None)
             if cmd in ('/start','/cancel'): bot.jobs.pop(uid,None)
-            return await send('💎 TG Link Studio\nChoose a tool or paste Telegram links.\nUse /cancel to discard pending inputs.',home(admin))
+            return await card('Home','<b>Choose a workspace</b>\nOpen a section below or paste Telegram links. Use /cancel to reset.',home(admin))
         if cmd=='/admin' or key.startswith('admin') or (not q and mode.startswith('admin:') and not cmd):
             if not admin: return await send('Admin access required.')
             return await self.admin(uid,'admin' if cmd else key or mode,m)
         if key.startswith('section:') or key.startswith('mode:'): self.sessions.pop(uid,None)
         if key=='profile':
-            return await send(f"{user['tier']} · {user['used']} of {user['quota']} tasks today\nInput per job up to {min(user['mb'],self.cfg['MB'])} MB · Reset 00:00 UTC", [BACK])
+            self.sessions.pop(uid,None)
+            return await card('Profile',f"<b>{user['tier']} plan</b> · Telegram ID <code>{uid}</code>\n{user['used']} of {user['quota']} tasks today · {min(user['mb'],self.cfg['MB'])} MB per job\nDaily reset at 00:00 UTC. You are already signed in through Telegram.",[[b('Optional contact check','verify')],BACK])
         if key=='help' or cmd=='/help':
-            return await send('Choose a tool before uploading. Send images as files for best quality. Use /cancel to reset. Upload only material you may process. Files are deleted from the worker after delivery. Telegram messages remain in chat.',[BACK])
+            self.sessions.pop(uid,None)
+            return await card('Help','<b>How can we help?</b>\nSelect a guide below. /panel opens home and /cancel clears pending inputs.',grid([b(name,'guide:'+name) for name in SECTIONS])+[BACK])
+        if key.startswith('guide:') and key[6:] in SECTIONS:
+            self.sessions.pop(uid,None)
+            group=key[6:]
+            text,keys=guide(group)
+            return await card(group,'<b>'+group+' · User manual</b>\n'+text,keys)
         if key.startswith('section:'):
             group=key[8:]
             if group not in SECTIONS: return
             self.sessions.pop(uid,None)
-            extra={'Images':'Choose compression strength or output format. Static images up to 16 MP. EXIF removal outputs PNG.','Documents':'Text conversion only. Layout, embedded images and scanned text are excluded.','Chats':'Upload your own single-chat export or forward permitted text. No login or protected content.','PDF':'Up to 100 pages. Split returns a ZIP. Compression is lossless for page streams. Use copies of unsigned documents.'}
-            return await send(group+'\n'+extra.get(group,'Select a tool.'),section(group))
+            return await card(group,'<b>'+group+'</b>\n'+INFO[group],section(group))
         if key.startswith('mode:'):
             mode=key[5:]
             if mode not in LABELS or not self.cfg[mode]: return await send('Tool unavailable.',[BACK])
             if mode=='links':
                 self.sessions.pop(uid,None)
-                return await send('Paste links or send a TXT/CSV list. Use /export to reopen your latest batch.',[BACK])
+                return await card('Links','<b>Link export</b>\nPaste links or send a TXT/CSV list. Use /export to reopen your latest batch.',[nav('Links')])
             state={'mode':mode,'time':now,'items':[],'nonce':secrets.token_hex(5)}
             self.sessions[uid]=state
             hint={'merge':'Send 2–10 PDFs in order, then tap Done.','imagespdf':'Send 1–10 images in order, then tap Done.','rename':'Send the original file, then type the new name.','save':'Forward a permitted text message.','chat':'Send your Telegram Desktop single-chat result.json.','txt':'Send a text PDF or DOCX.','docx':'Send TXT or a text PDF.','docpdf':'Send TXT or DOCX.'}
-            return await send(LABELS[mode]+'\n'+hint.get(mode,'Upload one file.')+'\nSelection valid for 10 minutes.',[BACK])
+            group=group_for(mode)
+            tip=hint.get(mode,'Upload one file.')
+            if mode=='chat': tip='Upload <code>result.json</code> from your own Telegram Desktop single-chat export. For a single message choose Forward → TXT instead.'
+            return await card(group,f'<b>{LABELS[mode]}</b>\n{tip}\n\n<i>10 minutes · /cancel to exit</i>',[[b('Forward → TXT','mode:save','success')],nav(group)] if mode=='chat' else [nav(group)])
         if m.get('has_protected_content') and not q: return await send('Protected content is unavailable.')
         if key.startswith('done:'):
             if state.get('nonce')!=key[5:] or mode not in MULTI: return await send('This selection expired.')

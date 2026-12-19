@@ -9,6 +9,7 @@ class Telegram:
     def __init__(self,token,http):
         self.token,self.http=token,http
         self.mt=None
+        self.photos={}
 
     async def connect(self):
         if not (os.getenv('API_ID') and os.getenv('API_HASH')): return
@@ -35,6 +36,27 @@ class Telegram:
 
     async def send(self,uid,text,keys=None):
         return await self.call('sendMessage',chat_id=uid,text=text,**({'reply_markup':{'inline_keyboard':keys}} if keys else {}))
+
+    async def card(self,uid,group,caption,keys,mid=None):
+        from utility.handlers.cards import art
+        markup={'inline_keyboard':keys}
+        try:
+            photo=self.photos.get(group)
+            if not photo:
+                image=await asyncio.to_thread(art,group)
+            if mid:
+                media={'type':'photo','media':photo or 'attach://header','caption':caption,'parse_mode':'HTML'}
+                reply=await self.call('editMessageMedia',None if photo else {'header':('guide.jpg',image)},
+                    chat_id=uid,message_id=mid,media=media,reply_markup=markup)
+            else:
+                reply=await self.call('sendPhoto',None if photo else {'photo':('guide.jpg',image)},
+                    chat_id=uid,caption=caption,parse_mode='HTML',reply_markup=markup,**({'photo':photo} if photo else {}))
+            if isinstance(reply,dict) and reply.get('photo'):
+                self.photos[group]=reply['photo'][-1]['file_id']
+            return reply
+        except (APIError,OSError,RuntimeError):
+            self.photos.pop(group,None)
+            return await self.call('sendMessage',chat_id=uid,text=caption,parse_mode='HTML',reply_markup=markup)
 
     async def edit(self,uid,mid,text):
         try: await self.call('editMessageText',chat_id=uid,message_id=mid,text=text)

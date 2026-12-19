@@ -342,7 +342,7 @@ def startup():
         else:
             raise RuntimeError('Webhook is active. Stop old deployment and set CLEAR_WEBHOOK=1 for this polling bot.')
     commands=[('start','Start a new session'),('panel','Open control panel'),('ping','Check bot connection'),
-              ('tools','Compress or convert files'),('help','Usage guide'),('emojiid','Find custom emoji IDs'),('id','Show my user ID'),
+              ('studio','Visual tool menu'),('tools','Compress or convert files'),('help','Usage guide'),('emojiid','Find custom emoji IDs'),('id','Show my user ID'),
               ('export','Choose file format'),('cancel','Clear recent job')]
     try:
         api('setMyCommands',{'commands':json.dumps([{'command':c,'description':d} for c,d in commands])})

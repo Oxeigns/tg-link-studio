@@ -1,0 +1,35 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>TG Link Studio</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#101925;color:#f8fbff;font:16px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}main{max-width:680px;margin:auto;padding:16px 16px calc(30px + env(safe-area-inset-bottom))}header{display:flex;justify-content:space-between;align-items:center;margin:6px 0 16px}h1{font-size:22px;letter-spacing:-.6px;margin:0}button{background:#1b2b40;color:#f5fafc;font:inherit;font-weight:600;border:1px solid #35465a;border-radius:19px;min-height:50px;padding:12px;cursor:pointer}button:active{transform:scale(.97)}button:focus-visible{outline:3px solid #87e8cd}img{display:block;width:100%;border-radius:20px}section{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:16px 0}.tile{text-align:left;padding:14px}.tile span{display:block;border-radius:13px;background:var(--tint);color:#102031;padding:6px 10px;width:fit-content;font-size:14px;margin-bottom:12px}.tile strong{font-size:18px}.tile small{display:block;font-size:13px;font-weight:400;color:#bbcada;margin-top:3px}p{color:#cbd9e9;font-size:15px}#back{width:100%;background:#87e8cd;color:#101925}#help{color:#87e8cd;border-radius:30px;font-size:14px;min-height:40px;padding:9px 16px}#note{color:#ffd18d}button[hidden]{display:none}@media(max-width:340px){section{grid-template-columns:1fr}}
+</style></head>
+<body><main><header><h1 id="title">TG Link Studio</h1><button id="help">User manual</button></header>
+<img id="banner" width="1080" style="height:auto" alt="Three steps to use this section" src="/studio/art/Home.jpg">
+<p id="tip"></p><section id="grid"></section><button id="back" hidden>Back to home</button><p id="note" role="status"></p></main>
+<script>
+const tg=window.Telegram?.WebApp,sections={{sections|tojson}},info={{info|tojson}},guides={{guides|tojson}};
+const $=id=>document.getElementById(id);
+const marks=['IMG','PDF','DOC','ZIP','TXT','URL'],desc=['Compress & convert','Merge & split','Word, PDF & text','Archive & rename','Forward or export','Message URLs'];
+tg?.ready();tg?.expand();
+function choose(mode){
+ if(!tg||tg.platform==='unknown'){$('note').textContent='In Telegram, send /studio and tap Open studio to use this tool.';return}
+ tg.sendData('mode:'+mode)
+}
+function show(group='Home'){
+ const root=group==='Home'||group==='Help';
+ $('title').textContent=guides[group][0];$('banner').src='/studio/art/'+group+'.jpg';
+ $('tip').textContent=info[group]|| (group==='Help'?'Choose a topic to read its instructions.':'');
+ $('back').hidden=group==='Home';$('grid').replaceChildren();$('note').textContent='';
+ Object.entries(root?sections:sections[group]).forEach(([key,val],i)=>{
+ const btn=document.createElement('button');
+ if(root){
+ btn.className='tile';btn.style.setProperty('--tint',guides[key][1]);
+ for(const [tag,value] of [['span',marks[i]],['strong',key],['small',desc[i]]]){const el=document.createElement(tag);el.textContent=value;btn.append(el)}
+ btn.onclick=()=>show(key)
+ }else{btn.textContent=val;btn.onclick=()=>choose(key)}
+ $('grid').append(btn)
+ });window.scrollTo(0,0)
+}
+$('help').onclick=()=>show('Help');$('back').onclick=()=>show();show()
+</script></body></html>
