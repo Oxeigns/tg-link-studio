@@ -4,7 +4,7 @@ logging.basicConfig(level=logging.INFO, format='%(asctime)s %(levelname)s %(mess
 log=logging.getLogger('tg-link-studio')
 from core import extract, read_input, export, MAX_BYTES
 from resolver import resolve_rows
-import panel
+import panel, studio
 
 TOKEN=(os.getenv('BOT_TOKEN') or os.getenv('TELEGRAM_BOT_TOKEN') or '').strip()
 if not TOKEN: raise SystemExit('BOT_TOKEN is missing. Configure it on the hosting service.')
@@ -13,7 +13,7 @@ try:
 except ValueError:
     ALLOWED=set()
     log.warning('ALLOWED_USER_IDS must contain comma-separated numeric IDs.')
-if not ALLOWED: log.warning('No allowed users configured; bot will only show setup instructions.')
+if not ALLOWED: log.warning('No admin IDs configured; public features locked.')
 BASE='https://api.telegram.org/bot'+TOKEN+'/'
 FORMATS=panel.FORMATS
 jobs={}
@@ -70,15 +70,36 @@ def show_export(cid,uid,message_id=None):
         screen(cid,('<b>📥 EXPORT CENTER</b>\n\nNo links yet. Send a URL or upload a file first.',
                     [[panel.button('add','Add links / files','ui:add','primary')],panel.back()]),message_id)
 
+def home(uid):
+    title,keys=panel.home(workspace(uid)[1])
+    keys.insert(0,[panel.button('','🧰 File studio','ui:tools','primary')])
+    if not studio.flags["Links"]: keys=[keys[0]]
+    if uid in ALLOWED: keys.append([panel.button('','🛡 Admin controls','admin:show')])
+    return title,keys
+
+def access(uid):
+    return uid in ALLOWED or bool(ALLOWED and studio.flags['Public'])
+
+def limited(uid):
+    if uid in ALLOWED: return False
+    now=time.monotonic()
+    if now-studio.last.get(uid,-100)<5: return True
+    studio.last[uid]=now
+    return False
+
 def navigation(cid,uid,action,message_id):
+    if action in ('home','add','tools'): studio.pending.pop(uid,None)
+    if action=='tools': return screen(cid,studio.menu(),message_id)
+    if action=='retry' and limited(uid): return send(cid,'Please wait 5 seconds before retrying.')
+
     now,rows,job_id=workspace(uid)
     if rows: jobs[uid]=(time.monotonic(),rows,job_id)
     if action=='home':
-        view=panel.home(rows)
+        view=home(uid)
     elif action=='export':
         return show_export(cid,uid,message_id)
     elif action=='add':
-        view=('<b>🔗 ADD LINKS</b>\n\nPaste one or many Telegram URLs directly in this chat, or attach a supported document. Existing links will be kept.\n\n<b>Limit:</b> 500 distinct links per batch · 10 MB per input file.',
+        view=('<b>🔗 ADD LINKS</b>\n\nPaste one or many Telegram URLs directly in this chat, or attach a supported document. Existing links will be kept.\n\n<b>Limit:</b> 20 public or 500 admin links per batch · 10 MB per input file.',
               [[panel.button('export','Export current batch','ui:export','success')],panel.back()])
     elif action=='stats':
         view=('<b>📊 BATCH STATISTICS</b>\n\n'+panel.metrics(rows)+
@@ -92,13 +113,13 @@ def navigation(cid,uid,action,message_id):
         view=('<b>💡 QUICK GUIDE</b>\n\n1. Send channel, group or message links.\n2. Add more links if needed.\n3. Choose an export format.\n\nPublic previews may be unavailable; private chats need an actual message URL. No IDs are invented. Use /panel to reopen this screen. /emojiid followed by a custom emoji displays its ID.',
               [panel.back()])
     elif action=='clear':
-        if not rows: return screen(cid,panel.home(rows),message_id)
+        if not rows: return screen(cid,home(uid),message_id)
         view=('<b>⚠️ CLEAR BATCH?</b>\n\nThis removes all links from your current session. Files already delivered are unaffected.',
               [[panel.button('confirm','Yes, clear all','ui:confirm:'+job_id,'danger')],panel.back()])
     elif action.startswith('confirm:'):
         if job_id and action.split(':',1)[1]==job_id:
             jobs.pop(uid,None)
-        return screen(cid,panel.home(workspace(uid)[1]),message_id)
+        return screen(cid,home(uid),message_id)
     elif action=='retry':
         pending=[r for r in rows if not (r['group_channel_id'] and r['message_id'])]
         if not pending:
@@ -124,18 +145,39 @@ def navigation(cid,uid,action,message_id):
             jobs[uid]=(time.monotonic(),rows,job_id)
             return show_export(cid,uid,message_id)
     else:
-        view=panel.home(rows)
+        view=home(uid)
     return screen(cid,view,message_id)
 def handle(u):
     now=time.monotonic()
     for k,(t,_,_) in list(jobs.items()):
         if now-t>TTL: jobs.pop(k,None)
+    for key,(_,ts) in list(studio.pending.items()):
+        if now-ts>600: studio.pending.pop(key,None)
+    for key,ts in list(studio.last.items()):
+        if now-ts>60: studio.last.pop(key,None)
     q=u.get('callback_query')
     if q:
         uid=q['from']['id']; m=q.get('message',{}); chat=m.get('chat',{})
         api('answerCallbackQuery',{'callback_query_id':q['id']})
-        if uid not in ALLOWED or chat.get('type')!='private': return
+        if chat.get('type')!='private' or not access(uid): return
         callback=q.get('data','')
+        cid=chat['id']
+        mid=m.get('message_id')
+        if callback.startswith('admin:'):
+            if uid not in ALLOWED: return send(cid,'Admin access required.')
+            parts=callback.split(':')
+            if len(parts)==3 and parts[1] in studio.flags and parts[2] in ('0','1'):
+                studio.flags[parts[1]]=parts[2]=='1'
+            return screen(cid,studio.dashboard(len(jobs)),mid)
+        if callback.startswith('tool:'):
+            mode=callback[5:]
+            if not studio.enabled(mode): return send(cid,'Tool disabled by admin.')
+            studio.pending[uid]=(mode,now)
+            label,_,hint=studio.TOOLS[mode]
+            return screen(cid,(f'<b>{label}</b>\n\n{hint}\n\nUpload one file within 10 minutes. /cancel to exit.',[[panel.button('','🧰 Change tool','ui:tools')],panel.back()]),mid)
+        if not studio.flags['Links'] and callback not in ('ui:home','ui:tools','ui:help'):
+            return send(cid,'Link tools are disabled. Use /tools.')
+
         if callback.startswith('ui:'):
             navigation(chat['id'],uid,callback[3:],m.get('message_id'))
             return
@@ -145,6 +187,7 @@ def handle(u):
             try:
                 api('sendDocument',{'chat_id':chat['id'],'caption':f'{len(job[1])} records • {fmt.upper()}'},
                     {'document':('telegram-links.'+fmt,io.BytesIO(export(job[1],fmt)))})
+                studio.usage['links']+=1
                 jobs[uid]=(now,job[1],job[2])
             except Exception:
                 send(chat['id'],'File delivery failed. Please try the format again.')
@@ -157,36 +200,54 @@ def handle(u):
     if command=='/ping':
         send(cid,'🟢 TG Link Studio is online and receiving messages. Use /start to open the bot.')
         return
-    if uid not in ALLOWED:
+    if not access(uid):
         if command in ('/start','/panel','/help','/id'):
             send(cid,f'Access restricted. Your Telegram user ID: {uid}. Ask the owner to add this numeric ID to ALLOWED_USER_IDS and restart the bot.')
         return
+    if command=='/admin':
+        if uid not in ALLOWED: return send(cid,'Admin access required.')
+        return screen(cid,studio.dashboard(len(jobs)))
+    if command=='/tools':
+        studio.pending.pop(uid,None)
+        return screen(cid,studio.menu())
+    if command in ('/start','/panel','/cancel'): studio.pending.pop(uid,None)
     if command=='/id':
         send(cid,f'Your Telegram user ID: {uid}')
         return
     if command in ('/start','/panel'):
         if command=='/start': jobs.pop(uid,None)
         try:
-            screen(cid,panel.home(workspace(uid)[1]))
+            screen(cid,home(uid))
         except RuntimeError:
             send(cid,'🟢 Bot online. Send Telegram links or use /export. The styled panel is temporarily unavailable.')
         return
     if command=='/help':
         navigation(cid,uid,'help',None)
         return
+    if command=='/export' and not studio.flags['Links']: return send(cid,'Link exports disabled.')
     if command=='/export':
         show_export(cid,uid)
         return
     if command=='/cancel':
         jobs.pop(uid,None)
-        screen(cid,panel.home([]))
+        screen(cid,home(uid))
         return
     if command=='/emojiid':
         ids=[e['custom_emoji_id'] for e in m.get('entities',[]) if e.get('type')=='custom_emoji' and e.get('custom_emoji_id')]
         send(cid,'Premium emoji IDs: '+', '.join(ids) if ids else 'Send /emojiid followed by a Telegram custom emoji.')
         return
     try:
-        d=m.get('document')
+        d=m.get('document') or (m.get('photo') or [None])[-1]
+        mode=studio.pending.get(uid,(None,None))[0]
+        if mode and not d: return send(cid,'Upload a file or photo, or use /panel to exit.')
+        if not mode and not studio.flags['Links']: return screen(cid,studio.menu())
+        if not mode and m.get('photo'): return screen(cid,studio.menu())
+        if mode and not studio.enabled(mode): return send(cid,'Tool disabled. Choose another with /tools.')
+        if limited(uid): return send(cid,'Please wait 5 seconds between jobs.')
+        if d and m.get('has_protected_content'): return send(cid,'Protected content cannot be processed.')
+        if d and not mode and uid not in ALLOWED and not d.get('file_name','').lower().endswith(('.txt','.csv','.json','.md')):
+            return send(cid,'For link import use TXT, CSV or JSON. For conversions choose /tools first.')
+
         if d:
             if d.get('file_size',MAX_BYTES+1)>MAX_BYTES: raise ValueError('File too large.')
             f=api('getFile',{'file_id':d['file_id']})
@@ -195,14 +256,28 @@ def handle(u):
                 for chunk in r.iter_content(65536):
                     data.extend(chunk)
                     if len(data)>MAX_BYTES: raise ValueError('File too large.')
+            if mode:
+                name=d.get('file_name','photo.jpg')
+                try:
+                    result=studio.run(mode,name,bytes(data))
+                except Exception:
+                    return send(cid,'Cannot process this file. Check the selected format and size, or use /tools.')
+                filename='studio-'+mode+'.'+studio.TOOLS[mode][1]
+                caption=f'{len(data)/1024:.1f} KB → {len(result)/1024:.1f} KB'
+                api('sendDocument',{'chat_id':cid,'caption':caption,'reply_markup':json.dumps({'inline_keyboard':[[{'text':'🧰 More tools','callback_data':'ui:tools'}]]})},
+                    {'document':(filename,io.BytesIO(result))})
+                studio.pending.pop(uid,None)
+                studio.usage['files']+=1
+                return
             text=read_input(d.get('file_name',''),bytes(data))
-        rows=extract(text,max_links=MAX_BATCH)
+        limit=MAX_BATCH if uid in ALLOWED else 20
+        rows=extract(text,max_links=limit)
         if not rows: send(cid,'No supported Telegram links found.'); return
         old=jobs.get(uid,(now,[],''))[1]
         combined={r['telegram_url']:r for r in old}
         new=[r for r in rows if r['telegram_url'] not in combined or not combined[r['telegram_url']]['message_id'] or not combined[r['telegram_url']]['group_channel_id']]
-        if len(set(combined)|{r['telegram_url'] for r in rows})>MAX_BATCH:
-            send(cid,'Maximum 500 distinct links per batch. Export or /start to begin again.'); return
+        if len(set(combined)|{r['telegram_url'] for r in rows})>limit:
+            send(cid,f'Maximum {limit} distinct links per batch. Export or /start to begin again.'); return
         send(cid,f'Processing {len(new)} new or unresolved links. Please wait…')
         for row in resolve_rows(new,TOKEN):
             combined[row['telegram_url']]=row
@@ -248,7 +323,7 @@ def startup():
         else:
             raise RuntimeError('Webhook is active. Stop old deployment and set CLEAR_WEBHOOK=1 for this polling bot.')
     commands=[('start','Start a new session'),('panel','Open control panel'),('ping','Check bot connection'),
-              ('help','Usage guide'),('emojiid','Find custom emoji IDs'),('id','Show my user ID'),
+              ('tools','Compress or convert files'),('help','Usage guide'),('emojiid','Find custom emoji IDs'),('id','Show my user ID'),
               ('export','Choose file format'),('cancel','Clear recent job')]
     try:
         api('setMyCommands',{'commands':json.dumps([{'command':c,'description':d} for c,d in commands])})

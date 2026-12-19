@@ -52,9 +52,9 @@ def metrics(rows):
             f'<code>{"■"*fill+"□"*(10-fill)}</code>  {round(100*complete/total) if total else 0}%')
 
 def home(rows):
-    text = ('<b>💎 TG LINK STUDIO</b>\n<i>Link Intelligence &amp; Export</i>\n\n'
+    text = ('<b>💎 TG LINK STUDIO</b>\n<i>Links · Compression · Conversion</i>\n\n'
             '━━━━━━━━━━━━━━━━━━\n<b>📊 YOUR WORKSPACE</b>\n'+metrics(rows)+
-            '\n━━━━━━━━━━━━━━━━━━\n\nSend links or a document to get started.\n'
+            '\n━━━━━━━━━━━━━━━━━━\n\nPaste links or choose File studio before uploading.\n'
             'Your batch stays private and expires after 30 minutes of inactivity.')
     return text, [
         [button('add','Add links / files','ui:add','primary')],
