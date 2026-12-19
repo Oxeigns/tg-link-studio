@@ -4,3 +4,7 @@ __pycache__/
 *.pyc
 *.session
 exports/
+*.sqlite3*
+*.session*
+.env.*
+!.env.example

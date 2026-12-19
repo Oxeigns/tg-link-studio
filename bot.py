@@ -158,7 +158,7 @@ def handle(u):
     q=u.get('callback_query')
     if q:
         uid=q['from']['id']; m=q.get('message',{}); chat=m.get('chat',{})
-        api('answerCallbackQuery',{'callback_query_id':q['id']})
+        if not u.get('_answered'): api('answerCallbackQuery',{'callback_query_id':q['id']})
         if chat.get('type')!='private' or not access(uid): return
         callback=q.get('data','')
         cid=chat['id']
@@ -180,7 +180,7 @@ def handle(u):
 
         if callback.startswith('ui:'):
             navigation(chat['id'],uid,callback[3:],m.get('message_id'))
-            return
+            return True
         job=jobs.get(uid)
         if callback.startswith(('names:','urls:')):
             action,_,key=callback.partition(':')
@@ -261,7 +261,7 @@ def handle(u):
         if not mode and not studio.flags['Links']: return screen(cid,studio.menu())
         if not mode and m.get('photo'): return screen(cid,studio.menu())
         if mode and not studio.enabled(mode): return send(cid,'Tool disabled. Choose another with /tools.')
-        if limited(uid): return send(cid,'Please wait 5 seconds between jobs.')
+        if not u.get('_utility') and limited(uid): return send(cid,'Please wait 5 seconds between jobs.')
         if d and m.get('has_protected_content'): return send(cid,'Protected content cannot be processed.')
         if d and not mode and uid not in ALLOWED and not d.get('file_name','').lower().endswith(('.txt','.csv','.json','.md')):
             return send(cid,'For link import use TXT, CSV or JSON. For conversions choose /tools first.')
@@ -303,6 +303,7 @@ def handle(u):
         job_id=secrets.token_hex(6)
         jobs[uid]=(time.monotonic(),data,job_id)
         show_export(cid,uid)
+        return True
     except ValueError as e: send(cid,str(e))
     except Exception as e:
         log.warning('Processing failed: %s',type(e).__name__)

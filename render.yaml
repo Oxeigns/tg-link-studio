@@ -14,7 +14,7 @@ services:
     name: tg-link-studio-bot
     runtime: python
     buildCommand: pip install -r requirements.txt
-    startCommand: python bot.py
+    startCommand: python -m utility.app
     envVars:
       - key: BOT_TOKEN
         sync: false

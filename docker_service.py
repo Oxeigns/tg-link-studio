@@ -15,7 +15,7 @@ def commands(env):
            "--bind", f"0.0.0.0:{port}", "web:app"]
     children = [("website", web)]
     if (env.get("BOT_TOKEN") or env.get("TELEGRAM_BOT_TOKEN") or "").strip():
-        children.append(("telegram bot", [sys.executable, "-u", "bot.py"]))
+        children.append(("telegram bot", [sys.executable, "-u", "-m", "utility.app"]))
     return children
 
 def main():
