@@ -23,3 +23,9 @@ Exports contain the source URL, username, title/type when available, raw group/c
 Input: pasted text, TXT, CSV, JSON, HTML, XML, MD, text PDF, DOCX, XLSX (10 MB; scanned PDFs require OCR). Web remains limited to 50 links per request and parses supplied links only. Bot batches are held in memory for 30 minutes, not persisted across restart. Large batches may take time and temporarily delay responses. Old export buttons are rejected when a batch changes.
 
 Secrets must not be committed. Tests use mocked Telegram API/preview responses; real Telegram delivery, platform availability and hosting require deployment with valid credentials.
+
+## Native bot control panel
+
+/start opens a fresh workspace; /panel opens the current workspace without clearing it. Inline buttons support Add links, Export center, paginated Preview, Batch stats, Retry pending, Help, and confirmed Clear batch. Telegram clients that support native button styles display primary blue, success green and danger red.
+
+Standard Unicode emoji are shown by default. To enable actual Telegram custom emoji button icons, the bot owner must have Telegram Premium or the bot must meet Telegram's Fragment username eligibility. Send /emojiid followed by a custom emoji to your bot to find its ID. Set optional environment variable PREMIUM_EMOJI_IDS to a JSON mapping of button keys to real emoji IDs (e.g. {"export":"YOUR_NUMERIC_ID","json":"YOUR_NUMERIC_ID"}). Keys: add, export, preview, stats, retry, clear, home, help, back, next, json, csv, pdf, docx, txt, xlsx, confirm. If Telegram rejects the styled keyboard, the bot retries with standard text/emoji buttons. No custom emoji IDs are fabricated.

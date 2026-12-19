@@ -70,3 +70,39 @@ class BotFlowTest(unittest.TestCase):
             self.assertEqual(json.load(stream)['total_links'],2)
             bot.handle(self.message('/start'))
             self.assertNotIn(42,bot.jobs)
+
+    def test_panel_navigation_and_confirm_clear(self):
+        bot=self.bot
+        with patch.object(bot,'api',return_value={}) as api, patch.object(bot,'resolve_rows',side_effect=lambda rows,token:rows):
+            bot.handle(self.message('/start'))
+            home=api.call_args.args[1]
+            self.assertIn('TG LINK STUDIO',home['text'])
+            markup=json.loads(home['reply_markup'])['inline_keyboard']
+            self.assertEqual(markup[0][0]['style'],'primary')
+            bot.handle(self.message('https://t.me/c/1234567890/12'))
+            job_id=bot.jobs[42][2]
+            bot.handle(self.callback('ui:preview:0'))
+            self.assertIn('1234567890',api.call_args.args[1]['text'])
+            bot.handle(self.callback('ui:clear'))
+            self.assertIn('CLEAR BATCH?',api.call_args.args[1]['text'])
+            self.assertIn(42,bot.jobs)
+            bot.handle(self.callback('ui:confirm:stale'))
+            self.assertIn(42,bot.jobs)
+            bot.handle(self.callback('ui:confirm:'+job_id))
+            self.assertNotIn(42,bot.jobs)
+
+    def test_premium_icons_and_compatibility_fallback(self):
+        import panel
+        with patch.dict(os.environ,{'PREMIUM_EMOJI_IDS':'{"export":"1234567890"}'}):
+            button=panel.button('export','Export','ui:export','success')
+            self.assertEqual(button['icon_custom_emoji_id'],'1234567890')
+            self.assertEqual(button['style'],'success')
+            fallback=panel.plain_keyboard([[button]])[0][0]
+            self.assertEqual(fallback['text'],'📥 Export')
+            self.assertNotIn('icon_custom_emoji_id',fallback)
+
+    def test_format_buttons_all_six(self):
+        import panel
+        _,keyboard=panel.formats('abc',extract('https://t.me/c/1234567890/12'))
+        actions=[b['callback_data'] for row in keyboard for b in row]
+        self.assertEqual({a.split(':')[1] for a in actions if a.startswith('abc:')},set(panel.FORMATS))
