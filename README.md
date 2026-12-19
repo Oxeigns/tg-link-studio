@@ -29,3 +29,16 @@ Secrets must not be committed. Tests use mocked Telegram API/preview responses; 
 /start opens a fresh workspace; /panel opens the current workspace without clearing it. Inline buttons support Add links, Export center, paginated Preview, Batch stats, Retry pending, Help, and confirmed Clear batch. Telegram clients that support native button styles display primary blue, success green and danger red.
 
 Standard Unicode emoji are shown by default. To enable actual Telegram custom emoji button icons, the bot owner must have Telegram Premium or the bot must meet Telegram's Fragment username eligibility. Send /emojiid followed by a custom emoji to your bot to find its ID. Set optional environment variable PREMIUM_EMOJI_IDS to a JSON mapping of button keys to real emoji IDs (e.g. {"export":"YOUR_NUMERIC_ID","json":"YOUR_NUMERIC_ID"}). Keys: add, export, preview, stats, retry, clear, home, help, back, next, json, csv, pdf, docx, txt, xlsx, confirm. If Telegram rejects the styled keyboard, the bot retries with standard text/emoji buttons. No custom emoji IDs are fabricated.
+
+## Bot not responding / deployment notification
+
+The bot now sends one automatic **TG LINK STUDIO IS ONLINE** message to every authorized user after the first successful polling request, including an Open control panel button. Telegram requires that each recipient has already opened the bot and tapped Start, and has not blocked it. It cannot message arbitrary users or discover the owner's chat ID from the token alone.
+
+- Required bot service variables: BOT_TOKEN (or TELEGRAM_BOT_TOKEN) and ALLOWED_USER_IDS (your own numeric Telegram user ID, not your bot's ID or username).
+- Optional: STARTUP_NOTIFY=0 disables startup pings; default is enabled.
+- Use /ping to test the connection, even before you are authorized. /start or /id returns setup instructions with your numeric ID if your ID has not been authorized.
+- Render Background Worker / Heroku worker: start command `python bot.py`.
+- Render Web Service, Railway, or a host requiring a PORT, for a **bot-only** deployment: start command `python bot_service.py`, health check `/health`. The optional bot service provides a health endpoint, not the existing website.
+- The existing web dashboard process (`web:app`) alone does not run the Telegram bot. Do not run the worker and bot-only web service using the same token concurrently.
+- Read startup logs: successful token validation and polling are logged separately, then notification delivery. 401 means the token is invalid/revoked; 409 means another polling worker or webhook is active. Stop duplicate workers. If intentionally switching from an old webhook, set CLEAR_WEBHOOK=1 and redeploy.
+- If you have never started the bot, tap Start first and redeploy for the next startup ping.

@@ -1,11 +1,12 @@
 import os, time, io, requests, logging, secrets, json
+from datetime import datetime, timezone
 logging.basicConfig(level=logging.INFO, format='%(asctime)s %(levelname)s %(message)s')
 log=logging.getLogger('tg-link-studio')
 from core import extract, read_input, export, MAX_BYTES
 from resolver import resolve_rows
 import panel
 
-TOKEN=os.getenv('BOT_TOKEN','').strip()
+TOKEN=(os.getenv('BOT_TOKEN') or os.getenv('TELEGRAM_BOT_TOKEN') or '').strip()
 if not TOKEN: raise SystemExit('BOT_TOKEN is missing. Configure it on the hosting service.')
 try:
     ALLOWED={int(x.strip()) for x in os.getenv('ALLOWED_USER_IDS','').split(',') if x.strip()}
@@ -18,6 +19,13 @@ FORMATS=panel.FORMATS
 jobs={}
 MAX_BATCH=500
 TTL=1800
+POLLING_READY=False
+
+class TelegramError(RuntimeError):
+    def __init__(self, method, code):
+        self.code=code
+        hints={401:'Invalid or revoked BOT_TOKEN.',403:'User has not started the bot or has blocked it.',409:'Another polling instance or webhook is active.',429:'Telegram rate limit; retry shortly.'}
+        super().__init__(f'Telegram {method} failed (API {code}). '+hints.get(code,''))
 
 def api(method, data=None, files=None):
     r=requests.post(BASE+method,data=data,files=files,timeout=40)
@@ -26,7 +34,7 @@ def api(method, data=None, files=None):
         code=j.get('error_code',r.status_code)
         if method=='editMessageText' and 'message is not modified' in j.get('description','').lower():
             return None
-        raise RuntimeError(f'Telegram {method} failed (HTTP/API {code})')
+        raise TelegramError(method,code)
     return j['result']
 def send(chat,text,keyboard=None):
     data={'chat_id':chat,'text':text}
@@ -146,8 +154,11 @@ def handle(u):
     if chat.get('type')!='private': return
     cid=chat['id']; text=m.get('text','')
     command=text.split()[0].split('@')[0].lower() if text.strip() else ''
+    if command=='/ping':
+        send(cid,'🟢 TG Link Studio is online and receiving messages. Use /start to open the bot.')
+        return
     if uid not in ALLOWED:
-        if command in ('/start','/help','/id'):
+        if command in ('/start','/panel','/help','/id'):
             send(cid,f'Access restricted. Your Telegram user ID: {uid}. Ask the owner to add this numeric ID to ALLOWED_USER_IDS and restart the bot.')
         return
     if command=='/id':
@@ -155,7 +166,10 @@ def handle(u):
         return
     if command in ('/start','/panel'):
         if command=='/start': jobs.pop(uid,None)
-        screen(cid,panel.home(workspace(uid)[1]))
+        try:
+            screen(cid,panel.home(workspace(uid)[1]))
+        except RuntimeError:
+            send(cid,'🟢 Bot online. Send Telegram links or use /export. The styled panel is temporarily unavailable.')
         return
     if command=='/help':
         navigation(cid,uid,'help',None)
@@ -200,18 +214,53 @@ def handle(u):
     except Exception as e:
         log.warning('Processing failed: %s',type(e).__name__)
         send(cid,'Processing failed. Check file type, size and link count.')
-def main():
+def notify_startup(me):
+    """Notify only authorized users, once after polling succeeds."""
+    if os.getenv('STARTUP_NOTIFY','1').strip().lower() in ('0','false','no'):
+        log.info('Startup notification disabled.')
+        return
+    if not ALLOWED:
+        log.warning('Startup notification skipped: set ALLOWED_USER_IDS to your personal Telegram numeric user ID.')
+        return
+    username=me.get('username','unknown')
+    stamp=datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M UTC')
+    message=(f'🚀 TG LINK STUDIO IS ONLINE\n\n'
+             f'🟢 Status: Polling connected\n🤖 Bot: @{username}\n'
+             f'🕒 Started: {stamp}\n\n'
+             '✅ Deployment ready. Send /start or tap Open control panel.')
+    for uid in sorted(ALLOWED):
+        try:
+            send(uid,message,[[{'text':'🏠 Open control panel','callback_data':'ui:home'}]])
+            log.info('Startup notification delivered to an authorized user.')
+        except TelegramError as e:
+            log.warning('Startup notification not delivered (API %s). Open the bot in Telegram and tap Start; verify the numeric user ID.',e.code)
+        except Exception as e:
+            log.warning('Startup notification failed: %s',type(e).__name__)
+
+def startup():
+    me=api('getMe')
+    log.info('BOT_TOKEN verified for @%s.',me.get('username','unknown'))
+    webhook=api('getWebhookInfo')
+    if webhook.get('url'):
+        if os.getenv('CLEAR_WEBHOOK','0')=='1':
+            api('deleteWebhook',{'drop_pending_updates':'false'})
+            log.info('Existing webhook cleared; polling enabled.')
+        else:
+            raise RuntimeError('Webhook is active. Stop old deployment and set CLEAR_WEBHOOK=1 for this polling bot.')
+    commands=[('start','Start a new session'),('panel','Open control panel'),('ping','Check bot connection'),
+              ('help','Usage guide'),('emojiid','Find custom emoji IDs'),('id','Show my user ID'),
+              ('export','Choose file format'),('cancel','Clear recent job')]
     try:
-        me=api('getMe')
-        webhook=api('getWebhookInfo')
-        if webhook.get('url'):
-            if os.getenv('CLEAR_WEBHOOK','0')=='1':
-                api('deleteWebhook',{'drop_pending_updates':'false'})
-                log.info('Existing webhook cleared; polling enabled.')
-            else:
-                raise RuntimeError('Webhook is active. Stop the old deployment and set CLEAR_WEBHOOK=1 for this polling bot.')
-        api('setMyCommands',{'commands':'[{"command":"start","description":"Start a new session"},{"command":"panel","description":"Open control panel"},{"command":"help","description":"Usage guide"},{"command":"emojiid","description":"Find custom emoji IDs"},{"command":"id","description":"Show my user ID"},{"command":"export","description":"Choose file format"},{"command":"cancel","description":"Clear recent job"}]'})
-        log.info('Bot @%s online; starting polling (%d authorized users).',me.get('username','unknown'),len(ALLOWED))
+        api('setMyCommands',{'commands':json.dumps([{'command':c,'description':d} for c,d in commands])})
+    except Exception as e:
+        log.warning('Command menu setup failed (%s); polling will continue.',type(e).__name__)
+    log.info('Starting polling for @%s (%d authorized users).',me.get('username','unknown'),len(ALLOWED))
+    return me
+
+def main():
+    global POLLING_READY
+    try:
+        me=startup()
     except RuntimeError as e:
         log.error('%s',e)
         raise SystemExit(1)
@@ -219,17 +268,28 @@ def main():
         log.error('Startup connection failed: %s',type(e).__name__)
         raise SystemExit(1)
     offset=0
+    notified=False
     while True:
         try:
-            for u in api('getUpdates',{'offset':offset,'timeout':25,'allowed_updates':'["message","callback_query"]'}):
+            updates=api('getUpdates',{'offset':offset,'timeout':5 if not notified else 25,
+                                       'allowed_updates':'["message","callback_query"]'})
+            POLLING_READY=True
+            if not notified:
+                log.info('Telegram polling connected successfully.')
+                notified=True
+                notify_startup(me)
+            for u in updates:
                 offset=u['update_id']+1
                 try: handle(u)
                 except RuntimeError as e: log.warning('Update failed: %s',e)
                 except Exception as e: log.warning('Update failed: %s',type(e).__name__)
-        except RuntimeError as e:
-            log.error('%s. Check token, webhook, and duplicate polling workers.',e)
+        except TelegramError as e:
+            POLLING_READY=False
+            log.error('%s',e)
+            if e.code==401: raise SystemExit(1)
             time.sleep(5)
         except Exception as e:
+            POLLING_READY=False
             log.warning('Polling connection failed: %s',type(e).__name__)
             time.sleep(5)
 if __name__=='__main__': main()

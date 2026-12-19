@@ -106,3 +106,46 @@ class BotFlowTest(unittest.TestCase):
         _,keyboard=panel.formats('abc',extract('https://t.me/c/1234567890/12'))
         actions=[b['callback_data'] for row in keyboard for b in row]
         self.assertEqual({a.split(':')[1] for a in actions if a.startswith('abc:')},set(panel.FORMATS))
+
+    def test_startup_ping_only_authorized_users(self):
+        bot=self.bot
+        bot.ALLOWED={42,43}
+        with patch.dict(os.environ,{'STARTUP_NOTIFY':'1'}), patch.object(bot,'api',return_value={}) as api:
+            bot.notify_startup({'username':'example_bot'})
+            sent=[c.args[1] for c in api.call_args_list if c.args[0]=='sendMessage']
+            self.assertEqual({m['chat_id'] for m in sent},{42,43})
+            self.assertTrue(all('IS ONLINE' in m['text'] for m in sent))
+            self.assertTrue(all('ui:home' in m['reply_markup'] for m in sent))
+
+    def test_startup_ping_disabled_and_no_ids(self):
+        bot=self.bot
+        with patch.object(bot,'api') as api, patch.dict(os.environ,{'STARTUP_NOTIFY':'0'}):
+            bot.notify_startup({'username':'example_bot'})
+            api.assert_not_called()
+        bot.ALLOWED=set()
+        with patch.object(bot,'api') as api, patch.dict(os.environ,{'STARTUP_NOTIFY':'1'}):
+            bot.notify_startup({'username':'example_bot'})
+            api.assert_not_called()
+
+    def test_startup_ping_after_first_successful_poll_only(self):
+        bot=self.bot
+        with patch.object(bot,'startup',return_value={'username':'example_bot'}), \
+             patch.object(bot,'api',side_effect=[[],[],KeyboardInterrupt]), \
+             patch.object(bot,'notify_startup') as notify:
+            with self.assertRaises(KeyboardInterrupt): bot.main()
+            self.assertTrue(bot.POLLING_READY)
+            notify.assert_called_once_with({'username':'example_bot'})
+
+    def test_ping_and_start_setup_without_authorization(self):
+        bot=self.bot
+        bot.ALLOWED=set()
+        with patch.object(bot,'api',return_value={}) as api:
+            bot.handle(self.message('/ping'))
+            self.assertIn('online',api.call_args.args[1]['text'])
+            bot.handle(self.message('/start'))
+            self.assertIn('42',api.call_args.args[1]['text'])
+
+    def test_menu_registration_failure_does_not_block_polling(self):
+        bot=self.bot
+        with patch.object(bot,'api',side_effect=[{'username':'example_bot'},{'url':''},RuntimeError('test')]):
+            self.assertEqual(bot.startup()['username'],'example_bot')
