@@ -5,6 +5,7 @@ log=logging.getLogger('tg-link-studio')
 from core import extract, read_input, export, MAX_BYTES
 from resolver import resolve_rows
 import panel, studio
+from utility.services import emoji
 
 TOKEN=(os.getenv('BOT_TOKEN') or os.getenv('TELEGRAM_BOT_TOKEN') or '').strip()
 if not TOKEN: raise SystemExit('BOT_TOKEN is missing. Configure it on the hosting service.')
@@ -43,6 +44,8 @@ def send(chat,text,keyboard=None):
 
 def screen(chat, view, message_id=None):
     text, keys = view
+    original_keys=keys
+    keys=emoji.decorate(keys)
     method='editMessageText' if message_id else 'sendMessage'
     data={'chat_id':chat,'text':text,'parse_mode':'HTML',
           'link_preview_options':json.dumps({'is_disabled':True}),
@@ -51,7 +54,7 @@ def screen(chat, view, message_id=None):
     try:
         return api(method,data)
     except RuntimeError:
-        data['reply_markup']=json.dumps({'inline_keyboard':panel.plain_keyboard(keys)})
+        data['reply_markup']=json.dumps({'inline_keyboard':panel.plain_keyboard(original_keys)})
         try:
             return api(method,data)
         except RuntimeError:
@@ -324,7 +327,16 @@ def notify_startup(me):
              '✅ Deployment ready. Send /start or tap Open control panel.')
     for uid in sorted(ALLOWED):
         try:
-            send(uid,message,[[{'text':'🏠 Open control panel','callback_data':'ui:home'}]])
+            keys=[[{'text':'🏠 Open control panel','callback_data':'ui:home'}]]
+            try:
+                result=send(uid,message,emoji.decorate(keys))
+                if emoji.CATALOG and not emoji.verify(result):
+                    emoji.CATALOG.clear()
+            except TelegramError as err:
+                if err.code!=400 or not emoji.CATALOG: raise
+                log.warning('Telegram declined custom emoji. Using standard icons.')
+                emoji.CATALOG.clear()
+                send(uid,message,keys)
             log.info('Startup notification delivered to an authorized user.')
         except TelegramError as e:
             log.warning('Startup notification not delivered (API %s). Open the bot in Telegram and tap Start; verify the numeric user ID.',e.code)

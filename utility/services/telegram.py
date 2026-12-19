@@ -1,4 +1,5 @@
 import asyncio, aiohttp, json, os
+from utility.services import emoji
 
 class APIError(Exception):
     def __init__(self,code):
@@ -20,6 +21,18 @@ class Telegram:
         self.mt=client
 
     async def call(self,method,files=None,**data):
+        markup=data.get('reply_markup',{})
+        keys=markup.get('inline_keyboard') if isinstance(markup,dict) else None
+        if keys and emoji.CATALOG:
+            decorated=emoji.decorate(keys)
+            if decorated!=keys:
+                try:
+                    return await self._request(method,files,**dict(data,reply_markup={'inline_keyboard':decorated}))
+                except APIError as e:
+                    if e.code!=400: raise
+        return await self._request(method,files,**data)
+
+    async def _request(self,method,files=None,**data):
         for attempt in range(4):
             form=aiohttp.FormData()
             for k,v in data.items():

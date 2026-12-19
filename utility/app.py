@@ -14,6 +14,7 @@ from utility.handlers.menu import grid
 from utility.services.jobs import process
 from utility.services.public_posts import parse_post,forward_public
 from utility.services.brand import apply_brand
+from utility.services import emoji
 from utility.utils.files import safe_name
 
 MULTI={'merge','imagespdf','rename'}
@@ -228,6 +229,8 @@ class App(Admin):
         self.me=await asyncio.to_thread(bot.startup)
         try: await asyncio.wait_for(apply_brand(self.tg,self.me),25)
         except Exception as e: self.error(e,'brand')
+        try: await asyncio.wait_for(emoji.load(self.tg),8)
+        except Exception as e: self.error(e,'custom_emoji')
         try: await self.tg.connect()
         except Exception as e: self.error(e,'optional_transport')
         workers=[asyncio.create_task(self.worker()) for _ in range(max(1,min(4,int(os.getenv('WORKERS','2')))))]
