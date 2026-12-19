@@ -1,14 +1,25 @@
 # TG Link Studio
 
-A Telegram bot and password-protected web dashboard for organizing supplied Telegram links, resolving available public chat metadata via Bot API, and exporting records. No automatic message history collection, private group joining, reporting or takedown automation. A channel URL alone cannot establish a message ID: supply a message URL separately. Parsed IDs are not proof that a message exists.
+Telegram bot and password-protected web dashboard for organizing Telegram links and exporting IDs. The bot can also find one recent publicly visible post per bare public channel link (the highest post ID present in its public preview). It never joins private groups or invents message IDs, and does not report or take down anything.
+
+## Bot workflow
+
+1. Send /start in the bot's private chat.
+2. Paste one or many Telegram URLs or upload a supported file. Send additional messages to extend the same batch (up to 500 distinct links).
+3. The bot attempts to resolve public channel/group metadata via Telegram getChat. If a bare username has a publicly accessible preview, it extracts one visible recent post link from that preview. Supplied message links are parsed directly.
+4. Tap JSON, CSV, PDF, DOCX, TXT or XLSX to receive the actual downloadable file in Telegram. /export reopens the format buttons. /start or /cancel clears the current batch.
+
+Exports contain the source URL, username, title/type when available, raw group/channel ID, Bot API chat ID, message ID, public or supplied message URL, numeric /c/ message URL when both IDs are known, and a resolution status. Missing IDs stay blank: private, removed, restricted, rate-limited or inaccessible channels/groups may require a manually copied actual message URL. A public preview is not proof of the latest post across all history, nor proof that supplied message URLs exist. Verify content separately. No user-account login or private invite joining is used.
 
 ## Setup
-1. Create a bot with BotFather. Set BOT_TOKEN and ALLOWED_USER_IDS (comma-separated numeric Telegram user IDs). Set WEB_PASSWORD to a strong unique password.
+
+1. Create a bot with BotFather. Set BOT_TOKEN and ALLOWED_USER_IDS (comma-separated numeric Telegram user IDs). Send /start to discover your user ID if not yet authorized. Set WEB_PASSWORD to a strong unique password if deploying the web dashboard.
 2. Python 3.11+: pip install -r requirements.txt
-3. Web: gunicorn --workers 1 --bind 0.0.0.0:8000 web:app
-4. Bot: python bot.py (one polling instance only; disable old webhooks first).
-5. Heroku: app.json and Procfile; configure environment and scale web/worker. Render: render.yaml defines separate web/worker services. GitHub stores code; it does not host a permanent polling process. Hosting may cost money.
+3. Bot: python bot.py (one polling instance only; disable old webhooks first; set CLEAR_WEBHOOK=1 only when switching from an old webhook).
+4. Web: gunicorn --workers 1 --bind 0.0.0.0:8000 web:app
+5. Heroku: app.json and Procfile; configure environment and scale worker. Render: render.yaml defines separate web/worker services. GitHub stores code; permanent polling requires hosting.
+6. Tests: python -m unittest discover -s tests -v
 
-Input: pasted text, TXT, CSV, JSON, HTML, XML, MD, text PDF, DOCX, XLSX (10 MB; 50 distinct links per job). Scanned PDFs require manual OCR before import. Exports: JSON, CSV, TXT, PDF, DOCX, XLSX. Web users choose columns and format; bot uses inline format buttons. Separate public and /c/ message URLs are not assumed to refer to the same chat. Never use exports as verified evidence without checking the actual message. Do not enter private invite links; they are not processed. No persistent history; bot keeps one recent job per allowed user for up to 15 minutes.
+Input: pasted text, TXT, CSV, JSON, HTML, XML, MD, text PDF, DOCX, XLSX (10 MB; scanned PDFs require OCR). Web remains limited to 50 links per request and parses supplied links only. Bot batches are held in memory for 30 minutes, not persisted across restart. Large batches may take time and temporarily delay responses. Old export buttons are rejected when a batch changes.
 
-Deployment secrets are never stored in the repository. Live deployment and Telegram API integration require real credentials and have not been tested here.
+Secrets must not be committed. Tests use mocked Telegram API/preview responses; real Telegram delivery, platform availability and hosting require deployment with valid credentials.

@@ -9,7 +9,7 @@ import requests
 
 MAX_BYTES = 10 * 1024 * 1024
 MAX_LINKS = 50
-FIELDS = ["telegram_url", "username", "chat_name", "chat_type", "group_channel_id", "bot_api_chat_id", "message_id", "message_url", "status"]
+FIELDS = ["telegram_url", "username", "chat_name", "chat_type", "group_channel_id", "bot_api_chat_id", "message_id", "message_url", "numeric_message_url", "status"]
 PATTERN = re.compile(r'(?<![\w./@])(?:https?://)?(?:www\.)?t\.me/[A-Za-z0-9_+/-]+', re.I)
 
 def parse_link(raw):
@@ -36,18 +36,20 @@ def parse_link(raw):
             row['message_id'] = a[1]
     row['telegram_url'] = 'https://t.me/'+'/'.join(a)
     row['message_url'] = row['telegram_url'] if row['message_id'] else ''
+    if row['group_channel_id'] and row['message_id']:
+        row['numeric_message_url'] = 'https://t.me/c/'+row['group_channel_id']+'/'+row['message_id']
     row['status'] = 'parsed_only_message_unverified' if row['message_id'] else 'message_link_required'
     return row
 
-def extract(text, resolve=False):
+def extract(text, resolve=False, max_links=MAX_LINKS):
     rows, seen = [], set()
     for raw in PATTERN.findall(text):
         row = parse_link(raw)
         if not row or row['telegram_url'] in seen:
             continue
         seen.add(row['telegram_url'])
-        if len(rows)>=MAX_LINKS:
-            raise ValueError('Maximum 50 distinct links per job.')
+        if len(rows)>=max_links:
+            raise ValueError(f'Maximum {max_links} distinct links per job.')
         rows.append(row)
     # Resolve only available public chat metadata, never message history.
     token = os.getenv('BOT_TOKEN')
@@ -71,8 +73,11 @@ def extract(text, resolve=False):
                 continue
             cid = str(chat['id'])
             row.update(chat_name=chat.get('title',''), chat_type=chat['type'], bot_api_chat_id=cid,
-                       group_channel_id=str(-int(cid)-10**12) if cid.startswith('-100') or int(cid)<-10**12 else '',
+                       group_channel_id=str(-int(cid)-10**12) if int(cid)<-10**12 else '',
                        status='chat_resolved_message_unverified' if row['message_id'] else 'chat_resolved_message_link_required')
+    for row in rows:
+        if row['group_channel_id'] and row['message_id']:
+            row['numeric_message_url'] = 'https://t.me/c/'+row['group_channel_id']+'/'+row['message_id']
     return rows
 
 def read_input(name, data):

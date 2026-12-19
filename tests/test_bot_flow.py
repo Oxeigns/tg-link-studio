@@ -1,0 +1,72 @@
+import io
+import json
+import os
+import unittest
+from unittest.mock import patch
+from core import extract, export
+from resolver import PreviewParser, resolve_rows
+
+class ResolutionTest(unittest.TestCase):
+    def test_preview_only_matching_posts(self):
+        p=PreviewParser('ExampleChat')
+        p.feed('<div class="tgme_widget_message" data-post="examplechat/42"></div>'
+               '<div class="tgme_widget_message" data-post="ExampleChat/43"></div>'
+               '<div class="tgme_widget_message" data-post="other/999"></div>'
+               '<div data-post="examplechat/1000"></div>')
+        self.assertEqual(max(p.ids),43)
+    @patch('resolver.public_post',return_value='42')
+    @patch('resolver.chat_metadata',return_value={'id':-1001234567890,'type':'channel','title':'Example'})
+    def test_channel_resolution(self,chat,post):
+        result=resolve_rows(extract('https://t.me/examplechat'), 'test')[0]
+        self.assertEqual(result['message_url'],'https://t.me/examplechat/42')
+        self.assertEqual(result['numeric_message_url'],'https://t.me/c/1234567890/42')
+        self.assertEqual(result['group_channel_id'],'1234567890')
+        self.assertEqual(result['message_id'],'42')
+    @patch('resolver.public_post',return_value='')
+    @patch('resolver.chat_metadata',return_value={})
+    def test_unavailable_has_no_fabricated_ids(self,chat,post):
+        result=resolve_rows(extract('https://t.me/examplechat'), 'test')[0]
+        self.assertEqual(result['message_id'],'')
+        self.assertEqual(result['group_channel_id'],'')
+        self.assertEqual(result['numeric_message_url'],'')
+    def test_all_formats(self):
+        rows=extract('https://t.me/c/1234567890/42')
+        for fmt in ('json','csv','txt','pdf','docx','xlsx'):
+            with self.subTest(fmt=fmt):
+                data=export(rows,fmt)
+                self.assertTrue(data)
+                if fmt=='pdf': self.assertTrue(data.startswith(b'%PDF'))
+                if fmt in ('docx','xlsx'): self.assertTrue(data.startswith(b'PK'))
+                if fmt=='json': self.assertEqual(json.loads(data)['records'][0]['message_id'],'42')
+    def test_bulk_limit(self):
+        links=' '.join(f'https://t.me/c/1234567890/{i}' for i in range(1,501))
+        self.assertEqual(len(extract(links,max_links=500)),500)
+
+class BotFlowTest(unittest.TestCase):
+    def setUp(self):
+        with patch.dict(os.environ,{'BOT_TOKEN':'test','ALLOWED_USER_IDS':'42'}):
+            import bot
+        self.bot=bot
+        bot.TOKEN='test'; bot.ALLOWED={42}; bot.jobs.clear()
+    def message(self,text):
+        return {'message':{'from':{'id':42},'chat':{'id':42,'type':'private'},'text':text}}
+    def callback(self,data):
+        return {'callback_query':{'id':'callback','from':{'id':42},'message':{'chat':{'id':42,'type':'private'}},'data':data}}
+    def test_start_multiple_messages_select_send_file(self):
+        bot=self.bot
+        with patch.object(bot,'api',return_value={}) as api, patch.object(bot,'resolve_rows',side_effect=lambda rows,token:rows):
+            bot.handle(self.message('/start'))
+            bot.handle(self.message('https://t.me/c/1234567890/12'))
+            first=bot.jobs[42][2]
+            bot.handle(self.message('https://t.me/c/1234567890/13'))
+            job=bot.jobs[42]
+            self.assertEqual(len(job[1]),2)
+            bot.handle(self.callback(first+':json'))
+            self.assertFalse(any(c.args[0]=='sendDocument' for c in api.call_args_list))
+            bot.handle(self.callback(job[2]+':json'))
+            delivery=[c for c in api.call_args_list if c.args[0]=='sendDocument'][0]
+            filename,stream=delivery.args[2]['document']
+            self.assertEqual(filename,'telegram-links.json')
+            self.assertEqual(json.load(stream)['total_links'],2)
+            bot.handle(self.message('/start'))
+            self.assertNotIn(42,bot.jobs)
