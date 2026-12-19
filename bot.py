@@ -181,12 +181,30 @@ def handle(u):
         if callback.startswith('ui:'):
             navigation(chat['id'],uid,callback[3:],m.get('message_id'))
             return
-        job_id, _, fmt=callback.partition(':')
         job=jobs.get(uid)
+        if callback.startswith(('names:','urls:')):
+            action,_,key=callback.partition(':')
+            if not job or key!=job[2]: return show_export(cid,uid,mid)
+            if action=='names': return screen(cid,panel.formats(key,job[1],True),mid)
+            urls=[r['numeric_message_url'] for r in job[1] if r.get('numeric_message_url')]
+            if not urls: return send(cid,'No numeric links available yet. Send actual message links or retry pending.')
+            api('sendDocument',{'chat_id':cid,'caption':f'{len(urls)} links · {len(job[1])-len(urls)} pending'},
+                {'document':('message-urls.txt',io.BytesIO(('\n'.join(urls)+'\n').encode()))})
+            studio.usage['links']+=1
+            return
+        named=callback.startswith('named:')
+        job_id, _, fmt=callback.removeprefix('named:').partition(':')
         if job and job[2]==job_id and fmt in FORMATS:
             try:
+                rows=job[1]
+                fields=None
+                filename='telegram-links.'
+                if named:
+                    rows=[dict(r,chat_name=r['chat_name'] or ('@'+r['username'] if r['username'] else 'Chat '+r['group_channel_id'])) for r in rows]
+                    fields=['chat_name','numeric_message_url']
+                    filename='name-message-url.'
                 api('sendDocument',{'chat_id':chat['id'],'caption':f'{len(job[1])} records • {fmt.upper()}'},
-                    {'document':('telegram-links.'+fmt,io.BytesIO(export(job[1],fmt)))})
+                    {'document':(filename+fmt,io.BytesIO(export(rows,fmt,fields)))})
                 studio.usage['links']+=1
                 jobs[uid]=(now,job[1],job[2])
             except Exception:

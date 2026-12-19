@@ -66,13 +66,19 @@ def home(rows):
 def back():
     return [button('home','Control panel','ui:home','primary')]
 
-def formats(job_id, rows):
+def formats(job_id, rows, named=False):
+    prefix=('named:' if named else '')+job_id
+    ready=sum(bool(r.get('numeric_message_url')) for r in rows)
     text = ('<b>📥 EXPORT CENTER</b>\n\n'+metrics(rows)+
             '\n\nChoose your preferred file type. The file will be sent directly to this chat.')
+    if named:
+        text=f'<b>🔗 Name + numeric message URL</b>\n\n{ready}/{len(rows)} links ready. Missing IDs stay blank. Chat ID is used when no title or username is available.'
     return text, [
-        [button('json',LABELS['json'],job_id+':json','primary'),button('csv',LABELS['csv'],job_id+':csv')],
-        [button('pdf',LABELS['pdf'],job_id+':pdf'),button('docx',LABELS['docx'],job_id+':docx')],
-        [button('txt',LABELS['txt'],job_id+':txt'),button('xlsx',LABELS['xlsx'],job_id+':xlsx','success')],
+        [button('','All columns' if named else '🔗 Name + Message URL','ui:export' if named else 'names:'+job_id,'primary')],
+        [button('','📋 Only /c/ URLs · TXT','urls:'+job_id)],
+        [button('json',LABELS['json'],prefix+':json','primary'),button('csv',LABELS['csv'],prefix+':csv')],
+        [button('pdf',LABELS['pdf'],prefix+':pdf'),button('docx',LABELS['docx'],prefix+':docx')],
+        [button('txt',LABELS['txt'],prefix+':txt'),button('xlsx',LABELS['xlsx'],prefix+':xlsx','success')],
         back(),
     ]
 
@@ -84,7 +90,7 @@ def preview(rows,page):
     for pos,r in enumerate(rows[page*size:(page+1)*size],page*size+1):
         e=lambda val: html.escape(str(val or '—'))
         complete=r['group_channel_id'] and r['message_id']
-        url=r.get('message_url') or r['telegram_url']
+        url=r.get('numeric_message_url') or r.get('message_url') or r['telegram_url']
         text.append(f'{"✅" if complete else "⏳"} <b>{pos}.</b> {e(url)}\n'
                     f'Chat: <code>{e(r["group_channel_id"])}</code> · Message: <code>{e(r["message_id"])}</code>')
     if not rows: text.append('No links yet.')

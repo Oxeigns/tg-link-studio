@@ -149,3 +149,18 @@ class BotFlowTest(unittest.TestCase):
         bot=self.bot
         with patch.object(bot,'api',side_effect=[{'username':'example_bot'},{'url':''},RuntimeError('test')]):
             self.assertEqual(bot.startup()['username'],'example_bot')
+
+    def test_numeric_link_export(self):
+        bot=self.bot
+        links=['https://t.me/c/3906721548/20853','https://t.me/c/3723190366/433869','https://t.me/c/2457516914/12154']
+        with patch.object(bot,'api',return_value={}) as api:
+            bot.handle(self.message(' '.join(links)))
+            key=bot.jobs[42][2]
+            bot.handle(self.callback('urls:'+key))
+            self.assertEqual(api.call_args.args[2]['document'][1].read().decode().splitlines(),links)
+            bot.handle(self.callback('names:'+key))
+            self.assertIn('named:'+key+':json',api.call_args.args[1]['reply_markup'])
+            bot.handle(self.callback('named:'+key+':json'))
+            records=json.load(api.call_args.args[2]['document'][1])['records']
+            self.assertEqual([r['numeric_message_url'] for r in records],links)
+            self.assertEqual(records[0]['chat_name'],'Chat 3906721548')
