@@ -10,7 +10,7 @@
 <script>
 const tg=window.Telegram?.WebApp,sections={{sections|tojson}},info={{info|tojson}},guides={{guides|tojson}};
 const $=id=>document.getElementById(id);
-const marks=['IMG','PDF','DOC','ZIP','TXT','URL'],desc=['Compress & convert','Merge & split','Word, PDF & text','Archive & rename','Forward or export','Message URLs'];
+const tiles={Images:['IMG','Compress & convert'],PDF:['PDF','Merge & split'],Documents:['DOC','Word, PDF & text'],Files:['ZIP','Archive & rename'],Chats:['TXT','Forward or export'],Links:['URL','Message URLs']};
 tg?.ready();tg?.expand();
 function choose(mode){
  if(!tg||tg.platform==='unknown'){$('note').textContent='In Telegram, send /studio and tap Open studio to use this tool.';return}
@@ -25,7 +25,7 @@ function show(group='Home'){
  const btn=document.createElement('button');
  if(root){
  btn.className='tile';btn.style.setProperty('--tint',guides[key][1]);
- for(const [tag,value] of [['span',marks[i]],['strong',key],['small',desc[i]]]){const el=document.createElement(tag);el.textContent=value;btn.append(el)}
+ for(const [tag,value] of [['span',tiles[key][0]],['strong',key],['small',tiles[key][1]]]){const el=document.createElement(tag);el.textContent=value;btn.append(el)}
  btn.onclick=()=>show(key)
  }else{btn.textContent=val;btn.onclick=()=>choose(key)}
  $('grid').append(btn)
